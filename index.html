@@ -1,0 +1,87 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Beacon Trilateration</title>
+  <style>
+    body { font-family: Arial, sans-serif; text-align:center; margin: 10px; }
+    #map { margin: 10px auto; width:600px; height:600px; border:1px solid #ccc; background:#fafafa; position:relative;}
+    #info { width:600px; margin: 0 auto; text-align:left; }
+  </style>
+</head>
+<body>
+  <h2>Beacon Trilateration — Live</h2>
+  <div id="map">
+    <canvas id="canvas" width="600" height="600"></canvas>
+  </div>
+  <pre id="info">waiting data...</pre>
+
+<script>
+const BEACONS = [{x:0.0,y:0.0},{x:2.0,y:0.0},{x:1.0,y:1.732}]; // match server BEACONS
+const SCALE = 150; // pixels per meter (adjust to fit)
+const OFFSET_X = 60;
+const OFFSET_Y = 520; // invert y for canvas coords
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const info = document.getElementById('info');
+
+function worldToCanvas(px, py) {
+  // canvas coords: (OFFSET_X + px*SCALE, OFFSET_Y - py*SCALE)
+  return [OFFSET_X + px*SCALE, OFFSET_Y - py*SCALE];
+}
+
+function draw(data) {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // draw grid
+  ctx.strokeStyle = '#eee';
+  for(let i=0;i<canvas.width;i+=50){ ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,canvas.height); ctx.stroke(); }
+  for(let j=0;j<canvas.height;j+=50){ ctx.beginPath(); ctx.moveTo(0,j); ctx.lineTo(canvas.width,j); ctx.stroke(); }
+
+  // draw beacons and circles
+  for (let i=0;i<BEACONS.length;i++) {
+    const b = BEACONS[i];
+    const [cx,cy] = worldToCanvas(b.x,b.y);
+    // beacon
+    ctx.fillStyle = 'red';
+    ctx.beginPath(); ctx.arc(cx,cy,6,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = 'black';
+    ctx.fillText('B'+(i+1)+' ('+b.x+','+b.y+')', cx+8, cy+4);
+
+    // distance circle
+    if (data.dist && data.dist[i]) {
+      ctx.strokeStyle = 'rgba(0,0,255,0.25)';
+      ctx.beginPath();
+      ctx.arc(cx,cy, Math.max(2, data.dist[i])*SCALE, 0, Math.PI*2); // avoid zero
+      ctx.stroke();
+    }
+  }
+
+  // draw estimated position
+  if (data.pos) {
+    const [px,py] = data.pos;
+    const [cx,cy] = worldToCanvas(px,py);
+    ctx.fillStyle = 'blue';
+    ctx.beginPath(); ctx.arc(cx,cy,7,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = 'black';
+    ctx.fillText('Estimated ('+ (px? px.toFixed(2):'n/a') +','+(py? py.toFixed(2):'n/a') +')', cx+8, cy);
+  }
+
+  info.textContent = JSON.stringify(data, null, 2);
+}
+
+async function fetchLatest() {
+  try {
+    const res = await fetch('/latest');
+    const data = await res.json();
+    draw(data);
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+setInterval(fetchLatest, 1000);
+fetchLatest();
+</script>
+</body>
+</html>
